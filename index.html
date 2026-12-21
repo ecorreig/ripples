@@ -4,63 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ripples</title>
-<meta name="description" content="Track the citations of your papers and find ways to increase their impact, starting from your ORCID.">
+<meta name="description" content="Track the citations of your papers and find conferences, awards and special issues to give them more reach, starting from your ORCID.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <div class="wrap">
-    <a class="brand" href="./">Ripples<span>.</span></a>
-    <form id="search" autocomplete="off">
-      <label for="q">ORCID or OpenAlex author ID</label>
-      <div class="row">
-        <input id="q" name="q" placeholder="0000-0000-0000-0000" inputmode="text" required>
-        <button type="submit">Analyse</button>
-      </div>
-    </form>
-    <details class="settings">
-      <summary>Settings</summary>
-      <label for="key">OpenAlex API key (optional, free)</label>
-      <input id="key" name="key" type="password" placeholder="Paste it here">
-      <p class="hint">Without a key it works with a small daily limit. A free key from <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org</a> raises the limit a lot. The key is only stored in this browser.</p>
-      <label for="provider">AI for the opportunity radar</label>
-      <select id="provider" name="provider">
-        <option value="anthropic">Anthropic (Claude Opus 5.5)</option>
-        <option value="openrouter">OpenRouter (choose any model)</option>
-      </select>
-      <div id="set-anthropic">
-        <label for="akey">Anthropic API key</label>
-        <input id="akey" name="akey" type="password" placeholder="sk-ant-…" autocomplete="off">
-        <p class="hint">Create one in the <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a>. Runs are billed to your Anthropic account.</p>
-      </div>
-      <div id="set-openrouter">
-        <label for="orkey">OpenRouter API key</label>
-        <input id="orkey" name="orkey" type="password" placeholder="sk-or-…" autocomplete="off">
-        <label for="ormodel">Model</label>
-        <input id="ormodel" name="ormodel" list="ormodels" placeholder="anthropic/claude-opus-5.5" autocomplete="off">
-        <datalist id="ormodels"></datalist>
-        <p class="hint">Create a key on <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai</a>. The model needs tool support; the list only shows models that have it. Runs are paid with your OpenRouter credits.</p>
-      </div>
-      <p class="hint">Keys are stored only in this browser and sent only to the provider you choose.</p>
-    </details>
+  <div class="wrap bar-top">
+    <a class="brand" href="./?new">Ripples<span>.</span></a>
+    <div id="who" class="who"></div>
   </div>
+  <nav id="nav" class="nav wrap" aria-label="Sections"></nav>
 </header>
 
-<main id="main">
-  <section class="intro wrap" id="intro">
-    <h1>Track your citations and find where to give your papers more reach.</h1>
-    <p>Enter your ORCID. The app finds your papers, works out your research topics, counts citations year by year, shows who cites you and suggests concrete actions for each paper.</p>
-    <p class="hint">Google Scholar does not allow automated access. Data comes from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>, an open database, so counts may be slightly lower than on Scholar.</p>
-  </section>
-  <p id="status" class="wrap status" role="status" aria-live="polite"></p>
-  <div id="out"></div>
-</main>
+<main id="main" tabindex="-1"></main>
+<datalist id="ormodels"></datalist>
 
 <footer class="wrap foot">
-  Data: OpenAlex (CC0). "Since your last visit" changes are computed from snapshots stored in this browser.
+  Citation data from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a> (CC0), so counts can be a little lower than on Google Scholar. Your choices, keys and visit history are stored only in this browser.
 </footer>
 <script src="app.js"></script>
 </body>

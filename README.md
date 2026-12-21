@@ -2,7 +2,18 @@
 
 Ripples is a web dashboard to track the citations of your papers and find ways to increase their impact. Any researcher can use it: all it needs is an ORCID.
 
-## What it does (version 1)
+## How it is organised
+
+1. **Start** with your ORCID.
+2. **Choose your research lines.** The first time, Ripples groups your works by field and asks which lines you still work on. Lines with no recent work start switched off.
+3. Then use the five sections in the top bar:
+   - **Overview:** key figures, what's new since your last visit, next steps, citations per year and your current research.
+   - **Papers:** every work, grouped by research line, with a *Following* switch on each paper and on each line, plus filters, sorting and search.
+   - **Opportunities:** the AI radar, quick wins from your citation data, and ready-made web searches.
+   - **Citations:** the latest citing works, who cites you most and where.
+   - **Settings:** AI provider and keys, OpenAlex key.
+
+## What it does
 
 - **Profile:** finds the author in OpenAlex from their ORCID and downloads all their works.
 - **Research topics, inferred automatically:** separates *current research* (roughly the last 3 years, with recent papers weighted more) from the *career* view (all years).
@@ -16,7 +27,7 @@ Ripples is a web dashboard to track the citations of your papers and find ways t
   - recent papers that are still under the radar and need promotion;
   - researchers who cite you often, as potential collaborators.
 - **AI opportunity radar** (optional, uses your own Anthropic or OpenRouter API key): an AI model searches the web for upcoming conferences, awards and journal special issues that fit your recent papers. It checks deadlines on official pages, skips predatory venues and suggests a concrete next step for each one. Results are saved in the browser with the date, the number of searches and the cost.
-- **Follow only what matters:** unfollow a single work, or a whole field you no longer work on. Unfollowed works stay in the totals but are left out of what's new, the research profile, the opportunities and the radar.
+- **Follow only what matters:** switch off a single paper, or a whole research line you no longer work on, in Papers. Unfollowed works stay in the totals but are left out of what's new, the research profile, the opportunities and the radar.
 - **Ready-made searches** on WikiCFP and Google for conferences, calls for papers, special issues and awards, for each keyword of your current research.
 
 ## How it works
@@ -29,7 +40,8 @@ It is a static website (`index.html`, `style.css`, `app.js` and `radar.js`) with
   - **OpenRouter:** any model with tool support (default `anthropic/claude-opus-5.5`), with OpenRouter's `openrouter:web_search` and `openrouter:web_fetch` server tools, paid with OpenRouter credits. The page shows the cost OpenRouter reports.
 - **Vendored SDK:** `vendor/anthropic-sdk-1.18.0.mjs` is the official `@anthropic-ai/sdk` 1.18.0 bundled into one browser module, so the page loads no third-party CDN. To rebuild it: `npm i @anthropic-ai/sdk@1.18.0 esbuild`, then bundle `export { default } from "@anthropic-ai/sdk"` with `esbuild --bundle --format=esm --platform=browser --minify`.
 - **Google Scholar:** it has no API and blocks automated access, so the app works from the ORCID instead.
-- **Link to share a profile:** `?id=0000-0000-0000-0000`
+- **Link to share a profile:** `?id=0000-0000-0000-0000`. Use `?new` to start with another researcher.
+- **Stored in the browser:** follow choices, keys, radar results and visit snapshots are kept in `localStorage`, per browser.
 
 ## Run it locally
 
