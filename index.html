@@ -26,9 +26,25 @@
       <label for="key">OpenAlex API key (optional, free)</label>
       <input id="key" name="key" type="password" placeholder="Paste it here">
       <p class="hint">Without a key it works with a small daily limit. A free key from <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org</a> raises the limit a lot. The key is only stored in this browser.</p>
-      <label for="akey">Anthropic API key (for the AI radar)</label>
-      <input id="akey" name="akey" type="password" placeholder="sk-ant-…" autocomplete="off">
-      <p class="hint">Create one in the <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a>. It is stored only in this browser and sent only to Anthropic's API. Radar runs are billed to your Anthropic account.</p>
+      <label for="provider">AI for the opportunity radar</label>
+      <select id="provider" name="provider">
+        <option value="anthropic">Anthropic (Claude Opus 5.5)</option>
+        <option value="openrouter">OpenRouter (choose any model)</option>
+      </select>
+      <div id="set-anthropic">
+        <label for="akey">Anthropic API key</label>
+        <input id="akey" name="akey" type="password" placeholder="sk-ant-…" autocomplete="off">
+        <p class="hint">Create one in the <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a>. Runs are billed to your Anthropic account.</p>
+      </div>
+      <div id="set-openrouter">
+        <label for="orkey">OpenRouter API key</label>
+        <input id="orkey" name="orkey" type="password" placeholder="sk-or-…" autocomplete="off">
+        <label for="ormodel">Model</label>
+        <input id="ormodel" name="ormodel" list="ormodels" placeholder="anthropic/claude-opus-5.5" autocomplete="off">
+        <datalist id="ormodels"></datalist>
+        <p class="hint">Create a key on <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai</a>. The model needs tool support; the list only shows models that have it. Runs are paid with your OpenRouter credits.</p>
+      </div>
+      <p class="hint">Keys are stored only in this browser and sent only to the provider you choose.</p>
     </details>
   </div>
 </header>

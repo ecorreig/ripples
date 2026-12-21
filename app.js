@@ -429,6 +429,15 @@ function drawTable() {
 const TYPE_LABEL = { conference: 'Conference', workshop: 'Workshop', award: 'Award', special_issue: 'Special issue', other: 'Opportunity' };
 const isHttp = u => /^https?:\/\//i.test(String(u || ''));
 let radarRun = null, radarError = '';
+const OR_DEFAULT = 'anthropic/claude-opus-5.5';
+
+function aiConfig() {
+  if (store.get('aiProvider', 'anthropic') === 'openrouter') {
+    const model = store.get('orModel', '') || OR_DEFAULT;
+    return { provider: 'openrouter', apiKey: store.get('orKey', ''), model, label: `${model} through OpenRouter` };
+  }
+  return { provider: 'anthropic', apiKey: store.get('anthKey', ''), model: null, label: 'Claude Opus 5.5 from Anthropic' };
+}
 
 // Recent papers drive the search; rising older papers are added because they are worth promoting now.
 function radarPapers() {
@@ -466,7 +475,8 @@ function drawRadar() {
   const el = $('#radar');
   if (!el || !current) return;
   const saved = store.get('radar:' + current.aid, null);
-  const hasKey = !!store.get('anthKey', '');
+  const ai = aiConfig();
+  const hasKey = !!ai.apiKey;
   const running = radarRun && radarRun.aid === current.aid;
   const titleOf = new Map(current.enriched.map(w => [w.sid, w.display_name]));
   const list = saved ? [...saved.opportunities].sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.fit - a.fit) : [];
@@ -474,34 +484,35 @@ function drawRadar() {
     <div class="radar-head">
       <div>
         <h3>AI opportunity radar</h3>
-        <p>Claude searches the web for conferences, awards and special issues with real deadlines that fit your recent papers. It uses your own Anthropic API key, takes a few minutes and is billed to your Anthropic account. An estimate of the cost is shown after each run.</p>
+        <p>An AI model searches the web for conferences, awards and special issues with real deadlines that fit the papers you follow. It uses your own API key from Anthropic or OpenRouter, takes a few minutes and is billed to that account. The cost is shown after each run.</p>
+        <p class="hint">Using ${esc(ai.label)}. Change it in Settings.</p>
       </div>
       ${hasKey || running ? `<button type="button" id="radar-btn" class="${running ? 'ghost' : ''}">${running ? 'Stop' : saved ? 'Run again' : 'Run the radar'}</button>`
         : `<button type="button" id="radar-key" class="ghost">Add an API key</button>`}
     </div>
-    ${!hasKey && !running ? '<p class="hint">Add your Anthropic API key in Settings to use the radar. It is stored only in this browser and sent only to Anthropic.</p>' : ''}
+    ${!hasKey && !running ? `<p class="hint">Add your ${ai.provider === 'openrouter' ? 'OpenRouter' : 'Anthropic'} API key in Settings to use the radar. It is stored only in this browser and sent only to that provider.</p>` : ''}
     ${running ? `<div class="log" role="status" aria-live="polite"><p><b>Researching…</b> This usually takes a few minutes.</p><ul>${radarRun.log.slice(-6).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
     ${radarError && !running ? `<p class="status err">${esc(radarError)}</p>` : ''}
     ${saved && !running ? `
-      <p class="hint">Last run on ${esc(saved.date)} · ${saved.opportunities.length} results · ${fmt(saved.usage?.searches)} searches · about $${Number(saved.cost || 0).toFixed(2)} (estimate at list prices)</p>
+      <p class="hint">Last run on ${esc(saved.date)} · ${saved.opportunities.length} results · ${fmt(saved.usage?.searches)} searches · ${saved.costKind === 'reported' ? `cost $${Number(saved.cost || 0).toFixed(2)} (reported by OpenRouter)` : `about $${Number(saved.cost || 0).toFixed(2)} (estimate at list prices)`}${saved.model ? ` · ${esc(saved.model)}` : ''}</p>
       ${saved.summary ? `<p class="lead">${esc(saved.summary)}</p>` : ''}
       ${list.length ? `<div class="opps">${list.map(o => radarCard(o, titleOf)).join('')}</div>` : '<p>No matching opportunities were found this time.</p>'}
       <p class="hint">Found by AI with web search. Check each call on its official page before you rely on a date.</p>` : ''}`;
   $('#radar-btn')?.addEventListener('click', toggleRadar);
-  $('#radar-key')?.addEventListener('click', () => { const d = $('.settings'); d.open = true; $('#akey').focus(); });
+  $('#radar-key')?.addEventListener('click', () => { $('.settings').open = true; $(aiConfig().provider === 'openrouter' ? '#orkey' : '#akey').focus(); });
 }
 
 async function toggleRadar() {
   if (radarRun) { radarRun.ctrl.abort(); return; }
-  const apiKey = store.get('anthKey', '');
-  if (!apiKey || !current) return;
+  const ai = aiConfig();
+  if (!ai.apiKey || !current) return;
   const run = radarRun = { aid: current.aid, ctrl: new AbortController(), log: [] };
   radarError = '';
   drawRadar();
   try {
     const { runRadar } = await import('./radar.js');
     const res = await runRadar({
-      apiKey, today: today(), signal: run.ctrl.signal,
+      provider: ai.provider, model: ai.model, apiKey: ai.apiKey, today: today(), signal: run.ctrl.signal,
       profile: { ...current.prof, institutions: current.institutions },
       papers: radarPapers(),
       onProgress: line => { run.log.push(line); drawRadar(); },
@@ -519,9 +530,31 @@ $('#search').addEventListener('submit', e => { e.preventDefault(); load($('#q').
 const keyEl = $('#key');
 keyEl.value = store.get('oaKey', '');
 keyEl.addEventListener('change', () => store.set('oaKey', keyEl.value.trim()));
-const akeyEl = $('#akey');
-akeyEl.value = store.get('anthKey', '');
-akeyEl.addEventListener('change', () => { store.set('anthKey', akeyEl.value.trim()); drawRadar(); });
+// AI provider settings: [element id, storage key]
+for (const [id, key] of [['akey', 'anthKey'], ['orkey', 'orKey'], ['ormodel', 'orModel']]) {
+  const el = $('#' + id);
+  el.value = store.get(key, '');
+  el.addEventListener('change', () => { store.set(key, el.value.trim()); drawRadar(); });
+}
+const providerEl = $('#provider');
+const showProvider = () => { $('#set-anthropic').hidden = providerEl.value !== 'anthropic'; $('#set-openrouter').hidden = providerEl.value !== 'openrouter'; };
+providerEl.value = store.get('aiProvider', 'anthropic');
+showProvider();
+providerEl.addEventListener('change', () => { store.set('aiProvider', providerEl.value); showProvider(); drawRadar(); });
+
+// Fill the model list once, with OpenRouter models that support tools.
+let modelsLoaded = false;
+$('#ormodel').addEventListener('focus', async () => {
+  if (modelsLoaded) return;
+  modelsLoaded = true;
+  try {
+    const r = await fetch('https://openrouter.ai/api/v1/models');
+    const { data } = await r.json();
+    const ids = data.filter(m => (m.supported_parameters || []).includes('tools') && !m.id.endsWith(':batch')).map(m => m.id).sort();
+    const list = $('#ormodels');
+    for (const id of ids) { const o = document.createElement('option'); o.value = id; list.append(o); }
+  } catch { modelsLoaded = false; }
+});
 
 const start = new URLSearchParams(location.search).get('id') || new URLSearchParams(location.search).get('orcid') || store.get('lastId', '');
 if (start) { $('#q').value = start; load(start); }

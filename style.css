@@ -27,13 +27,15 @@ h3{font-size:18px;font-stretch:100%;font-weight:700;line-height:1.3}
 .brand span{color:var(--red)}
 form label,.settings label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 .row{display:flex;gap:8px}
-input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:0;background:var(--bg);color:var(--ink);width:min(100%,260px)}
+select,input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:0;background:var(--bg);color:var(--ink);width:min(100%,260px)}
 button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border:0;background:var(--red);color:#fff;cursor:pointer}
 button:hover{filter:brightness(1.1)}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .settings{font-size:14px;max-width:320px}
 .settings summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
-.settings input{width:100%}
+.settings input,.settings select{width:100%}
+.settings label{margin-top:10px}
+.settings[open]{background:var(--bg)}
 
 .intro{padding-block:clamp(40px,8vw,96px)}
 .intro p{max-width:62ch;font-size:17px}

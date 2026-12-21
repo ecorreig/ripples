@@ -1,7 +1,9 @@
 // AI opportunity radar.
-// Asks Claude, with web search, for upcoming conferences, awards and special issues
-// that fit the researcher's recent papers. Runs entirely in the browser with the
-// user's own Anthropic API key, which is sent only to Anthropic's API.
+// Asks an AI model, with web search, for upcoming conferences, awards and special
+// issues that fit the researcher's recent papers. Runs entirely in the browser with
+// the user's own API key, sent only to the provider they chose:
+//   - Anthropic: Claude through the official SDK, with Anthropic's web search and fetch.
+//   - OpenRouter: any model with tool support, with OpenRouter's web search and fetch.
 
 const SDK_URL = './vendor/anthropic-sdk-1.18.0.mjs';
 export const MODEL = 'claude-opus-5-5';
@@ -132,11 +134,18 @@ function friendlyError(Anthropic, e) {
   return e instanceof Error ? e : new Error(String(e));
 }
 
-export async function runRadar({ apiKey, profile, papers, today, onProgress, signal }) {
+export async function runRadar({ provider = 'anthropic', model, apiKey, profile, papers, today, onProgress, signal }) {
+  const paperIds = new Set(papers.map(p => p.sid));
+  const prompt = buildPrompt(profile, papers, today);
+  return provider === 'openrouter'
+    ? runOpenRouter({ apiKey, model: model || OPENROUTER_DEFAULT_MODEL, prompt, paperIds, onProgress, signal })
+    : runAnthropic({ apiKey, prompt, paperIds, onProgress, signal });
+}
+
+async function runAnthropic({ apiKey, prompt, paperIds, onProgress, signal }) {
   const { default: Anthropic } = await import(SDK_URL);
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-  const paperIds = new Set(papers.map(p => p.sid));
-  const messages = [{ role: 'user', content: buildPrompt(profile, papers, today) }];
+  const messages = [{ role: 'user', content: prompt }];
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searches: 0 };
   let container = null; // web tools may start a container; later requests must reuse it
   try {
@@ -166,7 +175,7 @@ export async function runRadar({ apiKey, profile, papers, today, onProgress, sig
       if (msg.container?.id) container = msg.container.id;
       if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.');
       const call = msg.content.find(b => b.type === 'tool_use' && b.name === REPORT_TOOL.name);
-      if (call) return { ...clean(call.input, paperIds), usage, cost: estimate(usage), model: msg.model };
+      if (call) return { ...clean(call.input, paperIds), usage, cost: estimate(usage), costKind: 'estimate', provider: 'anthropic', model: msg.model };
       if (msg.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off. Please run it again.');
       messages.push({ role: 'assistant', content: msg.content });
       // pause_turn: the server paused a long search turn; sending it back lets it continue.
@@ -179,4 +188,80 @@ export async function runRadar({ apiKey, profile, papers, today, onProgress, sig
   } catch (e) {
     throw friendlyError(Anthropic, e);
   }
+}
+
+// ---------- OpenRouter ----------
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export const OPENROUTER_DEFAULT_MODEL = 'anthropic/claude-opus-5.5';
+
+// Pull a JSON object out of a text answer, for models that reply in text instead of calling the tool.
+function jsonFrom(text) {
+  if (typeof text !== 'string') return null;
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fenced ? fenced[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  try { const v = JSON.parse(raw); return v && Array.isArray(v.opportunities) ? v : null; } catch { return null; }
+}
+
+function openRouterError(status, data) {
+  const msg = data?.error?.message || '';
+  if (status === 401) return 'OpenRouter rejected the API key. Check it in Settings.';
+  if (status === 402) return 'Not enough OpenRouter credits for this run. Add credits on openrouter.ai and try again.';
+  if (status === 403) return `OpenRouter refused the request${msg ? `: ${msg}` : '.'}`;
+  if (status === 404) return `OpenRouter could not find a provider for this model with tools and web search${msg ? ` (${msg})` : ''}. Try another model in Settings.`;
+  if (status === 429) return 'OpenRouter rate limit reached. Wait a minute and try again.';
+  if (status === 400) return `OpenRouter could not process the request${msg ? `: ${msg}` : '.'} The model may not support tools; try another one in Settings.`;
+  return `OpenRouter returned an error (${status})${msg ? `: ${msg}` : ''}. Try again later.`;
+}
+
+async function runOpenRouter({ apiKey, model, prompt, paperIds, onProgress, signal }) {
+  const tools = [
+    { type: 'openrouter:web_search', parameters: { max_uses: 12, max_results: 5 } },
+    { type: 'openrouter:web_fetch', parameters: { max_uses: 8, max_content_tokens: 8000 } },
+    { type: 'function', function: { name: REPORT_TOOL.name, description: REPORT_TOOL.description, parameters: REPORT_TOOL.input_schema, strict: true } },
+  ];
+  const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }];
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searches: 0 };
+  let cost = 0;
+  for (let turn = 0; turn < 3; turn++) {
+    onProgress?.(turn ? 'Asking the model to report what it found…' : `Researching with ${model} through OpenRouter…`);
+    let res, data;
+    try {
+      res = await fetch(OPENROUTER_URL, {
+        method: 'POST',
+        signal,
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'Ripples' },
+        // OpenRouter runs the search loop on its side; max_tool_calls caps the server-tool steps.
+        body: JSON.stringify({ model, messages, tools, max_tool_calls: 20, max_tokens: 32000 }),
+      });
+      data = await res.json().catch(() => null);
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new Error('The radar was stopped.');
+      throw new Error('Could not reach OpenRouter. Check your connection.');
+    }
+    if (!res.ok) throw new Error(openRouterError(res.status, data));
+    const u = data?.usage || {};
+    usage.input += u.prompt_tokens || 0;
+    usage.output += u.completion_tokens || 0;
+    usage.cacheRead += u.prompt_tokens_details?.cached_tokens || 0;
+    usage.searches += u.server_tool_use_details?.web_search_requests || 0;
+    cost += Number(u.cost) || 0;
+    const choice = data?.choices?.[0];
+    if (choice?.error) throw new Error(`The model returned an error: ${choice.error.message || 'unknown'}. Try again or pick another model.`);
+    const msg = choice?.message;
+    if (!msg) throw new Error('OpenRouter returned an empty answer. Please run it again.');
+    const done = input => ({ ...clean(input, paperIds), usage, cost, costKind: 'reported', provider: 'openrouter', model: data.model || model });
+    const call = (msg.tool_calls || []).find(c => c.function?.name === REPORT_TOOL.name);
+    if (call) {
+      try { return done(JSON.parse(call.function.arguments)); } catch { /* invalid JSON: ask again below */ }
+    }
+    const fromText = jsonFrom(msg.content);
+    if (fromText) return done(fromText);
+    messages.push({ role: 'assistant', content: msg.content || '', ...(msg.tool_calls?.length ? { tool_calls: msg.tool_calls } : {}) });
+    if (msg.tool_calls?.length) {
+      for (const c of msg.tool_calls) messages.push({ role: 'tool', tool_call_id: c.id, content: 'The arguments were not valid JSON. Call report_opportunities again with valid JSON.' });
+    } else {
+      messages.push({ role: 'user', content: 'Please call report_opportunities now with the opportunities you found.' });
+    }
+  }
+  throw new Error('The model did not return a list of opportunities. Try again or pick another model in Settings.');
 }
