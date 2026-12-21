@@ -1,0 +1,45 @@
+# Ripples
+
+Ripples is a web dashboard to track the citations of your papers and find ways to increase their impact. Any researcher can use it: all it needs is an ORCID.
+
+## What it does (version 1)
+
+- **Profile:** finds the author in OpenAlex from their ORCID and downloads all their works.
+- **Research topics, inferred automatically:** separates *current research* (roughly the last 3 years, with recent papers weighted more) from the *career* view (all years).
+- **Citations:** total, h-index and i10-index, citations per year, and for each paper its citations this year, its percentile within its field and its trend over the last 8 years.
+- **What's new:** new citations since your last visit, computed from snapshots stored in the browser.
+- **Who cites you:** the most recent citing works (showing which of your papers they cite and flagging self-citations), the authors who cite you most and the journals where you are cited most.
+- **Ways to boost your impact:**
+  - rising papers, good candidates for conferences and awards;
+  - papers in the top 10% of their field;
+  - papers with no open-access version, with the right repository for their field;
+  - recent papers that are still under the radar and need promotion;
+  - researchers who cite you often, as potential collaborators.
+- **Ready-made searches** on WikiCFP and Google for conferences, calls for papers, special issues and awards, for each keyword of your current research.
+
+## How it works
+
+It is a static website (`index.html`, `style.css` and `app.js`) with no server and no dependencies. Data comes from the [OpenAlex](https://openalex.org) API, which the browser queries directly.
+
+- **OpenAlex API key:** without a key it works with a small daily limit. A free key from openalex.org/settings/api raises the limit a lot. It goes in Settings and is only stored in that browser.
+- **Google Scholar:** it has no API and blocks automated access, so the app works from the ORCID instead.
+- **Link to share a profile:** `?id=0000-0000-0000-0000`
+
+## Run it locally
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000/?id=YOUR-ORCID
+
+## Publish it for free
+
+GitHub Pages: push this folder to a repository and enable Pages under Settings → Pages, using the `main` branch and the root folder.
+
+## Next steps
+
+1. **Email alerts:** a weekly job (for example with GitHub Actions) that saves snapshots to a file and sends a summary.
+2. **AI opportunity radar:** finds conferences, awards and special issues with real deadlines, and scores how well each fits each paper.
+3. **More sources:** Semantic Scholar (the context of each citation), ORCID (works missing from OpenAlex), Altmetric and Mendeley (attention outside academia).
+4. **Outreach assistant:** drafts of conference abstracts, press releases and social media threads.

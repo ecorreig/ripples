@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ripples</title>
+<meta name="description" content="Track the citations of your papers and find ways to increase their impact, starting from your ORCID.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Ripples<span>.</span></a>
+    <form id="search" autocomplete="off">
+      <label for="q">ORCID or OpenAlex author ID</label>
+      <div class="row">
+        <input id="q" name="q" placeholder="0000-0000-0000-0000" inputmode="text" required>
+        <button type="submit">Analyse</button>
+      </div>
+    </form>
+    <details class="settings">
+      <summary>Settings</summary>
+      <label for="key">OpenAlex API key (optional, free)</label>
+      <input id="key" name="key" type="password" placeholder="Paste it here">
+      <p class="hint">Without a key it works with a small daily limit. A free key from <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org</a> raises the limit a lot. The key is only stored in this browser.</p>
+    </details>
+  </div>
+</header>
+
+<main id="main">
+  <section class="intro wrap" id="intro">
+    <h1>Track your citations and find where to give your papers more reach.</h1>
+    <p>Enter your ORCID. The app finds your papers, works out your research topics, counts citations year by year, shows who cites you and suggests concrete actions for each paper.</p>
+    <p class="hint">Google Scholar does not allow automated access. Data comes from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>, an open database, so counts may be slightly lower than on Scholar.</p>
+  </section>
+  <p id="status" class="wrap status" role="status" aria-live="polite"></p>
+  <div id="out"></div>
+</main>
+
+<footer class="wrap foot">
+  Data: OpenAlex (CC0). "Since your last visit" changes are computed from snapshots stored in this browser.
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
