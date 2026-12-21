@@ -20,7 +20,7 @@ h3{font-size:18px;font-stretch:100%;font-weight:700;line-height:1.3}
 .hint{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
 
-/* capçalera */
+/* header */
 .top{border-top:8px solid var(--red);border-bottom:1px solid var(--line);padding-block:18px}
 .top .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end}
 .brand{font-size:28px;font-weight:800;font-stretch:125%;text-decoration:none;margin-right:auto}
@@ -40,7 +40,7 @@ button:hover{filter:brightness(1.1)}
 .status{color:var(--mute);min-height:1.5em}
 .status.err{color:var(--red-ink);font-weight:600}
 
-/* blocs */
+/* sections */
 .band{padding-block:clamp(32px,5vw,56px);border-top:1px solid var(--line)}
 .band.soft{background:var(--soft)}
 .hero{padding-block:clamp(28px,5vw,56px)}
@@ -55,7 +55,7 @@ button:hover{filter:brightness(1.1)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
 @media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 
-/* temes */
+/* topics */
 .lead{font-size:19px;max-width:60ch;margin:0 0 20px}
 .bars{display:grid;gap:8px}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:15px}
@@ -64,7 +64,7 @@ button:hover{filter:brightness(1.1)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding:0;list-style:none}
 .chips li{border:1px solid var(--line);padding:4px 10px;font-size:14px}
 
-/* cites per any */
+/* citations per year */
 .years{display:flex;align-items:flex-end;gap:6px;height:220px;border-bottom:2px solid var(--ink)}
 .years div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;color:var(--mute)}
 .years i{display:block;width:100%;background:var(--ink);min-height:1px}
@@ -73,7 +73,7 @@ button:hover{filter:brightness(1.1)}
 .yl{display:flex;gap:6px;font-size:12px;color:var(--mute)}
 .yl span{flex:1;text-align:center}
 
-/* llistes */
+/* lists */
 .list{list-style:none;margin:0;padding:0}
 .list li{padding:14px 0;border-bottom:1px solid var(--line)}
 .list .meta{color:var(--mute);font-size:14px}
@@ -81,7 +81,7 @@ button:hover{filter:brightness(1.1)}
 .tag.red{background:var(--red);color:#fff}
 .tag.line{background:none;color:var(--mute);border:1px solid var(--line);font-weight:500}
 
-/* oportunitats */
+/* opportunities */
 .opps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
 .opp{background:var(--bg);border-top:4px solid var(--ink);padding:16px 18px 18px}
 .opp.hot{border-top-color:var(--red)}
@@ -90,7 +90,22 @@ button:hover{filter:brightness(1.1)}
 .links{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:14px}
 .links a{font-weight:600}
 
-/* taula */
+/* AI radar */
+.radar{background:var(--bg);border-top:4px solid var(--red);padding:20px clamp(16px,3vw,28px) 24px;margin-bottom:40px}
+.radar-head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-start;justify-content:space-between}
+.radar-head>div{flex:1 1 420px}
+.radar-head h3{font-size:clamp(22px,2.6vw,28px);font-stretch:112%;font-weight:800}
+.radar-head p{max-width:68ch;margin:8px 0 0}
+.radar .opps{margin-top:16px}
+.radar .opp{background:var(--soft)}
+.log{margin-top:16px;color:var(--mute);font-size:14px}
+.log ul{margin:6px 0 0;padding-left:18px}
+.soon{color:var(--red-ink);font-weight:700}
+button.ghost{background:none;color:var(--ink);border:2px solid var(--ink)}
+.sub{margin:0 0 14px}
+.settings label+input{margin-bottom:6px}
+
+/* table */
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0;white-space:nowrap}
 th button{all:unset;cursor:pointer;min-height:32px}

@@ -15,13 +15,16 @@ Ripples is a web dashboard to track the citations of your papers and find ways t
   - papers with no open-access version, with the right repository for their field;
   - recent papers that are still under the radar and need promotion;
   - researchers who cite you often, as potential collaborators.
+- **AI opportunity radar** (optional, uses your own Anthropic API key): Claude searches the web for upcoming conferences, awards and journal special issues that fit your recent papers. It checks deadlines on official pages, skips predatory venues and suggests a concrete next step for each one. Results are saved in the browser with the date, the number of searches and an estimated cost.
 - **Ready-made searches** on WikiCFP and Google for conferences, calls for papers, special issues and awards, for each keyword of your current research.
 
 ## How it works
 
-It is a static website (`index.html`, `style.css` and `app.js`) with no server and no dependencies. Data comes from the [OpenAlex](https://openalex.org) API, which the browser queries directly.
+It is a static website (`index.html`, `style.css`, `app.js` and `radar.js`) with no server and no build step. Data comes from the [OpenAlex](https://openalex.org) API, which the browser queries directly.
 
 - **OpenAlex API key:** without a key it works with a small daily limit. A free key from openalex.org/settings/api raises the limit a lot. It goes in Settings and is only stored in that browser.
+- **Anthropic API key:** only needed for the AI radar. It goes in Settings, is stored only in that browser and is sent only to Anthropic's API, directly from the browser. Each run uses Claude Opus 5.5 with web search and is billed to the key's Anthropic account; the page shows an estimate at list prices after each run. If the model declines a request, Anthropic's server-side fallback retries it on another model.
+- **Vendored SDK:** `vendor/anthropic-sdk-1.18.0.mjs` is the official `@anthropic-ai/sdk` 1.18.0 bundled into one browser module, so the page loads no third-party CDN. To rebuild it: `npm i @anthropic-ai/sdk@1.18.0 esbuild`, then bundle `export { default } from "@anthropic-ai/sdk"` with `esbuild --bundle --format=esm --platform=browser --minify`.
 - **Google Scholar:** it has no API and blocks automated access, so the app works from the ORCID instead.
 - **Link to share a profile:** `?id=0000-0000-0000-0000`
 
@@ -40,6 +43,5 @@ GitHub Pages: push this folder to a repository and enable Pages under Settings â
 ## Next steps
 
 1. **Email alerts:** a weekly job (for example with GitHub Actions) that saves snapshots to a file and sends a summary.
-2. **AI opportunity radar:** finds conferences, awards and special issues with real deadlines, and scores how well each fits each paper.
-3. **More sources:** Semantic Scholar (the context of each citation), ORCID (works missing from OpenAlex), Altmetric and Mendeley (attention outside academia).
-4. **Outreach assistant:** drafts of conference abstracts, press releases and social media threads.
+2. **More sources:** Semantic Scholar (the context of each citation), ORCID (works missing from OpenAlex), Altmetric and Mendeley (attention outside academia).
+3. **Outreach assistant:** drafts of conference abstracts, press releases and social media threads.

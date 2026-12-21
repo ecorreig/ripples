@@ -20,7 +20,7 @@ const status = (msg, err) => { const el = $('#status'); el.textContent = msg || 
 
 // ---------- OpenAlex ----------
 const OA = 'https://api.openalex.org';
-const WORK_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,cited_by_count,counts_by_year,primary_location,topics,keywords,open_access,fwci,citation_normalized_percentile';
+const WORK_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,cited_by_count,counts_by_year,primary_location,topics,keywords,open_access,fwci,citation_normalized_percentile,abstract_inverted_index';
 const CITE_FIELDS = 'id,doi,display_name,publication_date,authorships,primary_location,referenced_works';
 
 async function oa(path, params = {}) {
@@ -294,6 +294,8 @@ function render() {
 
   <section class="band soft"><div class="wrap">
     <h2>Ways to boost your impact</h2>
+    <div id="radar" class="radar"></div>
+    <h3 class="sub">Quick wins from your citation data</h3>
     ${opps.length ? `<div class="opps">${opps.map(o => `<article class="opp ${o.hot ? 'hot' : ''}">
       <div class="kind">${esc(o.kind)}</div>
       <h3><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a></h3>
@@ -334,7 +336,10 @@ function render() {
   </div></section>`;
 
   current.enriched = works;
+  current.prof = prof;
+  current.institutions = (author.last_known_institutions || []).map(i => [i.display_name, i.country_code].filter(Boolean).join(', '));
   drawTable();
+  drawRadar();
   $('#flt').addEventListener('input', e => { filterText = e.target.value; drawTable(); });
 }
 
@@ -364,11 +369,104 @@ function drawTable() {
   });
 }
 
+// ---------- AI opportunity radar ----------
+// The work itself is in radar.js, loaded only when a run starts.
+const TYPE_LABEL = { conference: 'Conference', workshop: 'Workshop', award: 'Award', special_issue: 'Special issue', other: 'Opportunity' };
+const isHttp = u => /^https?:\/\//i.test(String(u || ''));
+let radarRun = null, radarError = '';
+
+// Recent papers drive the search; rising older papers are added because they are worth promoting now.
+function radarPapers() {
+  const P = current.enriched.filter(w => PAPER.has(w.type));
+  const recent = P.filter(w => w.publication_year >= current.prof.since)
+    .sort((a, b) => b.publication_year - a.publication_year || b.cited_by_count - a.cited_by_count).slice(0, 8);
+  const rising = P.filter(w => !recent.includes(w) && w.rising).slice(0, 2);
+  return [...recent, ...rising];
+}
+
+function daysLeft(d) {
+  const [y, m, day] = d.split('-').map(Number);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, day) - t) / 864e5);
+}
+
+function radarCard(o, titleOf) {
+  const left = o.deadline ? daysLeft(o.deadline) : null;
+  const dl = o.deadline
+    ? `<b>Deadline ${esc(o.deadline)}</b> ${left < 0 ? '<span class="tag line">passed</span>' : `<span class="${left <= 30 ? 'soon' : ''}">(${left} ${left === 1 ? 'day' : 'days'} left)</span>`}`
+    : '<b>No confirmed deadline</b>';
+  const fits = o.paper_ids.map(id => titleOf.get(id)).filter(Boolean);
+  return `<article class="opp ${o.fit >= 8 ? 'hot' : ''}">
+    <div class="kind">${esc(TYPE_LABEL[o.type] || 'Opportunity')} · fit ${o.fit}/10</div>
+    <h3>${isHttp(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a>` : esc(o.name)}</h3>
+    <div class="meta">${esc([o.organizer, o.location, o.event_dates].filter(Boolean).join(' · '))}</div>
+    <p>${dl}${o.deadline_note ? `<br><span class="meta">${esc(o.deadline_note)}</span>` : ''}</p>
+    <p>${esc(o.why)}</p>
+    ${o.action ? `<p><b>Next step:</b> ${esc(o.action)}</p>` : ''}
+    ${fits.length ? `<p class="meta">Fits: ${esc(fits.join(' · '))}</p>` : ''}
+  </article>`;
+}
+
+function drawRadar() {
+  const el = $('#radar');
+  if (!el || !current) return;
+  const saved = store.get('radar:' + current.aid, null);
+  const hasKey = !!store.get('anthKey', '');
+  const running = radarRun && radarRun.aid === current.aid;
+  const titleOf = new Map(current.enriched.map(w => [w.sid, w.display_name]));
+  const list = saved ? [...saved.opportunities].sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.fit - a.fit) : [];
+  el.innerHTML = `
+    <div class="radar-head">
+      <div>
+        <h3>AI opportunity radar</h3>
+        <p>Claude searches the web for conferences, awards and special issues with real deadlines that fit your recent papers. It uses your own Anthropic API key, takes a few minutes and is billed to your Anthropic account. An estimate of the cost is shown after each run.</p>
+      </div>
+      ${hasKey || running ? `<button type="button" id="radar-btn" class="${running ? 'ghost' : ''}">${running ? 'Stop' : saved ? 'Run again' : 'Run the radar'}</button>`
+        : `<button type="button" id="radar-key" class="ghost">Add an API key</button>`}
+    </div>
+    ${!hasKey && !running ? '<p class="hint">Add your Anthropic API key in Settings to use the radar. It is stored only in this browser and sent only to Anthropic.</p>' : ''}
+    ${running ? `<div class="log" role="status" aria-live="polite"><p><b>Researching…</b> This usually takes a few minutes.</p><ul>${radarRun.log.slice(-6).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
+    ${radarError && !running ? `<p class="status err">${esc(radarError)}</p>` : ''}
+    ${saved && !running ? `
+      <p class="hint">Last run on ${esc(saved.date)} · ${saved.opportunities.length} results · ${fmt(saved.usage?.searches)} searches · about $${Number(saved.cost || 0).toFixed(2)} (estimate at list prices)</p>
+      ${saved.summary ? `<p class="lead">${esc(saved.summary)}</p>` : ''}
+      ${list.length ? `<div class="opps">${list.map(o => radarCard(o, titleOf)).join('')}</div>` : '<p>No matching opportunities were found this time.</p>'}
+      <p class="hint">Found by AI with web search. Check each call on its official page before you rely on a date.</p>` : ''}`;
+  $('#radar-btn')?.addEventListener('click', toggleRadar);
+  $('#radar-key')?.addEventListener('click', () => { const d = $('.settings'); d.open = true; $('#akey').focus(); });
+}
+
+async function toggleRadar() {
+  if (radarRun) { radarRun.ctrl.abort(); return; }
+  const apiKey = store.get('anthKey', '');
+  if (!apiKey || !current) return;
+  const run = radarRun = { aid: current.aid, ctrl: new AbortController(), log: [] };
+  radarError = '';
+  drawRadar();
+  try {
+    const { runRadar } = await import('./radar.js');
+    const res = await runRadar({
+      apiKey, today: today(), signal: run.ctrl.signal,
+      profile: { ...current.prof, institutions: current.institutions },
+      papers: radarPapers(),
+      onProgress: line => { run.log.push(line); drawRadar(); },
+    });
+    store.set('radar:' + run.aid, { date: today(), ...res });
+  } catch (e) {
+    radarError = e.message;
+  }
+  radarRun = null;
+  drawRadar();
+}
+
 // ---------- start ----------
 $('#search').addEventListener('submit', e => { e.preventDefault(); load($('#q').value); });
 const keyEl = $('#key');
 keyEl.value = store.get('oaKey', '');
 keyEl.addEventListener('change', () => store.set('oaKey', keyEl.value.trim()));
+const akeyEl = $('#akey');
+akeyEl.value = store.get('anthKey', '');
+akeyEl.addEventListener('change', () => { store.set('anthKey', akeyEl.value.trim()); drawRadar(); });
 
 const start = new URLSearchParams(location.search).get('id') || new URLSearchParams(location.search).get('orcid') || store.get('lastId', '');
 if (start) { $('#q').value = start; load(start); }
