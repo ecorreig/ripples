@@ -128,19 +128,19 @@ const PAPER = new Set(['article', 'preprint', 'review', 'book-chapter', 'book', 
 // The topic profile is inferred from the topics OpenAlex assigns to each paper.
 // Many researchers change field over time, so CURRENT research (recent papers
 // weigh much more) is kept apart from the CAREER view (all years).
-function profile(works) {
+function profile(works, allWorks = works) {
   const add = (m, k, v, extra) => { if (!k) return; const e = m.get(k) || { name: k, w: 0, n: 0, ...extra }; e.w += v; e.n++; m.set(k, e); };
   const top = (m, n) => [...m.values()].sort((a, b) => b.w - a.w).slice(0, n);
   const now = { topics: new Map(), subs: new Map(), fields: new Map(), kws: new Map() };
   const all = { fields: new Map() };
   const papers = works.filter(w => PAPER.has(w.type));
+  for (const w of allWorks) if (PAPER.has(w.type)) add(all.fields, fieldOf(w), 1);
   // "Current" = last 3 years; the window widens if there are too few papers.
   let span = 2;
   while (span < 10 && papers.filter(w => YEAR - w.publication_year <= span).length < 4) span++;
   for (const w of papers) {
     const age = Math.max(0, YEAR - (w.publication_year || YEAR));
     const t = w.topics?.[0];
-    if (t) add(all.fields, t.field?.display_name, 1);
     if (age > span) continue;
     const rec = 0.5 ** (age / 1.5); // within the window, newer papers weigh more
     if (t) {
@@ -156,6 +156,47 @@ function profile(works) {
   };
 }
 
+// ---------- followed and unfollowed works ----------
+// People can stop following a single work or a whole field (a research line they
+// left). Unfollowed works stay in the totals and the table, but are left out of
+// what's new, the research profile, the opportunities and the AI radar.
+const fieldOf = w => w.topics?.[0]?.field?.display_name || '';
+const getMute = aid => { const m = store.get('mute:' + aid, {}); return { works: m.works || [], fields: m.fields || [], keep: m.keep || [] }; };
+const isMuted = (w, m) => !m.keep.includes(w.sid) && (m.works.includes(w.sid) || m.fields.includes(fieldOf(w)));
+const toggleIn = (arr, v) => (arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);
+
+function setMute(m) {
+  store.set('mute:' + current.aid, m);
+  const y = scrollY;
+  render();
+  scrollTo(0, y);
+}
+
+function toggleWork(sid) {
+  const m = getMute(current.aid);
+  const w = current.enriched.find(x => x.sid === sid);
+  if (!w) return;
+  if (isMuted(w, m)) {
+    m.works = m.works.filter(x => x !== sid);
+    if (m.fields.includes(fieldOf(w))) m.keep = [...m.keep, sid];
+  } else {
+    m.keep = m.keep.filter(x => x !== sid);
+    if (isMuted(w, m)) return setMute(m);
+    m.works = [...m.works, sid];
+  }
+  setMute(m);
+}
+
+function toggleField(f) {
+  const m = getMute(current.aid);
+  m.fields = toggleIn(m.fields, f);
+  // A field change resets per-work exceptions inside that field.
+  const inField = new Set(current.enriched.filter(w => fieldOf(w) === f).map(w => w.sid));
+  m.keep = m.keep.filter(x => !inField.has(x));
+  if (!m.fields.includes(f)) m.works = m.works.filter(x => !inField.has(x));
+  setMute(m);
+}
+
 // Where to deposit an open-access copy, by field.
 function repoFor(field) {
   const f = (field || '').toLowerCase();
@@ -167,7 +208,7 @@ function repoFor(field) {
   return ['Zenodo', 'https://zenodo.org'];
 }
 
-function citers(citing, aid, mine) {
+function citers(citing, aid) {
   const authors = new Map(), venues = new Map();
   for (const c of citing) {
     const self = (c.authorships || []).some(a => short(a.author?.id) === aid);
@@ -226,26 +267,33 @@ function spark(w) {
   return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="Citations per year, last 8 years: ${ys.join(', ')}"><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${pts}"/><circle cx="${W - 1.5}" cy="${(H - 2 - (ys.at(-1) / m) * (H - 4)).toFixed(1)}" r="2.2" fill="var(--red)"/></svg>`;
 }
 
-let sortKey = 'cited_by_count', sortDir = -1, filterText = '';
+let sortKey = 'cited_by_count', sortDir = -1, filterText = '', showMuted = true;
 
 function render() {
   const { author, works: raw, citing, snap, aid } = current;
-  const works = enrich(raw, snap);
-  const prof = profile(raw);
-  const who = citers(citing, aid);
-  const opps = opportunities(works, prof, who);
+  const mute = getMute(aid);
+  const works = enrich(raw, snap).map(w => ({ ...w, muted: isMuted(w, mute) }));
+  const active = works.filter(w => !w.muted);
+  const activeIds = new Set(active.map(w => w.id));
+  const mutedCount = works.length - active.length;
+  // Citing works count only if they cite at least one followed work.
+  const citingActive = citing.filter(c => (c.referenced_works || []).some(r => activeIds.has(r)));
+  const prof = profile(active, works);
+  const who = citers(citingActive, aid);
+  const opps = opportunities(active, prof, who);
   const st = author.summary_stats || {};
   const years = (author.counts_by_year || []).filter(c => c.year <= YEAR).sort((a, b) => a.year - b.year);
   const thisY = years.find(c => c.year === YEAR)?.cited_by_count || 0;
   const lastY = years.find(c => c.year === YEAR - 1)?.cited_by_count || 0;
   const totalDelta = snap ? author.cited_by_count - snap.total : null;
   const inst = (author.last_known_institutions || []).map(i => i.display_name).filter(Boolean).slice(0, 2).join(' · ');
-  const mine = new Set(raw.map(w => w.id));
   const titleOf = new Map(raw.map(w => [w.id, w.display_name]));
   const maxY = Math.max(1, ...years.map(c => c.cited_by_count));
   const maxT = Math.max(0.01, ...prof.topics.map(t => t.w));
   const maxH = Math.max(1, ...prof.history.map(t => t.n));
-  const changed = works.filter(w => w.delta > 0).sort((a, b) => b.delta - a.delta);
+  const changed = active.filter(w => w.delta > 0).sort((a, b) => b.delta - a.delta);
+  const newCites = changed.reduce((n, w) => n + w.delta, 0);
+  const mutedNote = mutedCount ? `<p class="hint">${mutedCount} unfollowed ${mutedCount === 1 ? 'work is' : 'works are'} left out here, in your research profile, the opportunities and the AI radar. Change this in your career fields or in the list of all works.</p>` : '';
 
   $('#out').innerHTML = `
   <section class="hero wrap">
@@ -268,9 +316,10 @@ function render() {
   <section class="band soft"><div class="wrap">
     <h2>What's new</h2>
     ${!snap ? `<p class="lead">This is the first time this profile is analysed in this browser. Come back in a few days to see the new citations for each paper here.</p>`
-      : changed.length ? `<p class="lead">Since ${esc(snap.date)} you have <b>${fmt(totalDelta)}</b> new citations across ${changed.length} ${changed.length === 1 ? 'paper' : 'papers'}.</p>
+      : changed.length ? `<p class="lead">Since ${esc(snap.date)} you have <b>${fmt(newCites)}</b> new citations across ${changed.length} ${changed.length === 1 ? 'paper' : 'papers'}.</p>
         <ul class="list">${changed.slice(0, 8).map(w => `<li><span class="tag red">+${w.delta}</span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.display_name)}</a></li>`).join('')}</ul>`
       : `<p class="lead">No new citations since ${esc(snap.date)}.</p>`}
+    ${mutedNote}
   </div></section>
 
   <section class="band"><div class="wrap grid2">
@@ -281,8 +330,8 @@ function render() {
       <div class="bars">${prof.topics.map(t => `<div class="bar"><div>${esc(t.name)}<i style="width:${(t.w / maxT * 100).toFixed(0)}%"></i></div><em>${t.n}</em></div>`).join('')}</div>
       ${prof.keywords.length ? `<ul class="chips" aria-label="Keywords of your current research">${prof.keywords.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
       <h3 style="margin-top:28px">Career (all years)</h3>
-      <div class="bars">${prof.history.map(t => `<div class="bar"><div>${esc(t.name)}<i style="width:${(t.n / maxH * 100).toFixed(0)}%"></i></div><em>${t.n}</em></div>`).join('')}</div>
-      <p class="hint">Topics OpenAlex assigns to each paper; the number is how many papers cover it. In current research, recent papers weigh much more than older ones.</p>
+      <div class="bars">${prof.history.map(t => { const off = mute.fields.includes(t.name); return `<div class="bar field ${off ? 'off' : ''}"><div>${esc(t.name)}${off ? ' <span class="tag line">not followed</span>' : ''}<i style="width:${(t.n / maxH * 100).toFixed(0)}%"></i></div><em>${t.n}</em><button type="button" class="mini" data-field="${esc(t.name)}" aria-pressed="${!off}">${off ? 'Follow' : 'Unfollow'}</button></div>`; }).join('')}</div>
+      <p class="hint">Topics OpenAlex assigns to each paper; the number is how many papers cover it. In current research, recent papers weigh much more than older ones. Unfollow a field you no longer work on to leave its papers out of what's new, your profile, the opportunities and the AI radar.</p>
     </div>
     <div>
       <h2>Citations per year</h2>
@@ -310,10 +359,10 @@ function render() {
   <section class="band"><div class="wrap grid2">
     <div>
       <h2>Who cited you recently</h2>
-      <ul class="list">${citing.slice(0, 12).map(c => {
+      <ul class="list">${citingActive.slice(0, 12).map(c => {
         const self = (c.authorships || []).some(a => short(a.author?.id) === aid);
         const names = (c.authorships || []).slice(0, 3).map(a => a.author?.display_name).filter(Boolean).join(', ') + ((c.authorships || []).length > 3 ? ' et al.' : '');
-        const cited = (c.referenced_works || []).filter(r => mine.has(r)).map(r => titleOf.get(r));
+        const cited = (c.referenced_works || []).filter(r => activeIds.has(r)).map(r => titleOf.get(r));
         return `<li>${self ? '<span class="tag line">self-citation</span>' : ''}<a href="${esc(c.doi || c.id)}" target="_blank" rel="noopener">${esc(c.display_name)}</a>
           <div class="meta">${esc(names)} · ${esc(c.primary_location?.source?.display_name || '')} · ${esc(c.publication_date || '')}</div>
           ${cited.length ? `<div class="meta">Cites: ${esc(cited.slice(0, 2).join(' · '))}</div>` : ''}</li>`;
@@ -331,39 +380,45 @@ function render() {
 
   <section class="band soft"><div class="wrap">
     <h2>All works</h2>
-    <div class="tools"><div><label for="flt" class="hint">Filter by title or journal</label><input id="flt" value="${esc(filterText)}" placeholder="Type to filter"></div></div>
+    <div class="tools"><div><label for="flt" class="hint">Filter by title or journal</label><input id="flt" value="${esc(filterText)}" placeholder="Type to filter"></div>
+      ${mutedCount ? `<label class="check"><input type="checkbox" id="showmuted" ${showMuted ? 'checked' : ''}> Show ${mutedCount} unfollowed ${mutedCount === 1 ? 'work' : 'works'}</label>` : ''}</div>
     <div id="tbl"></div>
   </div></section>`;
 
   current.enriched = works;
+  current.active = active;
   current.prof = prof;
   current.institutions = (author.last_known_institutions || []).map(i => [i.display_name, i.country_code].filter(Boolean).join(', '));
   drawTable();
   drawRadar();
   $('#flt').addEventListener('input', e => { filterText = e.target.value; drawTable(); });
+  $('#showmuted')?.addEventListener('change', e => { showMuted = e.target.checked; drawTable(); });
+  for (const b of document.querySelectorAll('[data-field]')) b.addEventListener('click', () => toggleField(b.dataset.field));
 }
 
 const COLS = [
   ['display_name', 'Work', false], ['publication_year', 'Year', true], ['cited_by_count', 'Citations', true],
-  ['cy', `${YEAR}`, true], ['delta', 'New', true], ['pct', 'Percentile', true], [null, 'Trend', false],
+  ['cy', `${YEAR}`, true], ['delta', 'New', true], ['pct', 'Percentile', true], [null, 'Trend', false], [null, 'Following', false],
 ];
 
 function drawTable() {
   const f = filterText.toLowerCase();
-  const rows = current.enriched.filter(w => !f || (w.display_name + ' ' + w.venue).toLowerCase().includes(f))
+  const rows = current.enriched.filter(w => (showMuted || !w.muted) && (!f || (w.display_name + ' ' + w.venue).toLowerCase().includes(f)))
     .sort((a, b) => { const x = a[sortKey] ?? -1, y = b[sortKey] ?? -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sortDir; });
   $('#tbl').innerHTML = `<table class="stack"><thead><tr>${COLS.map(([k, l, n]) => `<th class="${n ? 'n' : ''}" ${k ? `aria-sort="${sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"` : ''}>${k ? `<button data-k="${k}">${esc(l)}${sortKey === k ? (sortDir > 0 ? ' ↑' : ' ↓') : ''}</button>` : esc(l)}</th>`).join('')}</tr></thead><tbody>
-  ${rows.map(w => `<tr>
+  ${rows.map(w => `<tr class="${w.muted ? 'off' : ''}">
     <td data-l="Work"><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.display_name)}</a>
-      <div class="meta">${w.rising ? '<span class="tag red">rising</span>' : ''}${w.isOA ? '<span class="tag line">open access</span>' : ''}${esc(w.venue)}</div></td>
+      <div class="meta">${w.muted ? '<span class="tag line">not followed</span>' : ''}${w.rising ? '<span class="tag red">rising</span>' : ''}${w.isOA ? '<span class="tag line">open access</span>' : ''}${esc(w.venue)}</div></td>
     <td data-l="Year" class="n">${esc(w.publication_year ?? '')}</td>
     <td data-l="Citations" class="n"><b>${fmt(w.cited_by_count)}</b></td>
     <td data-l="${YEAR}" class="n">${fmt(w.cy)}</td>
     <td data-l="New" class="n">${w.delta > 0 ? `<span class="delta">+${w.delta}</span>` : w.delta === 0 ? '0' : ''}</td>
     <td data-l="Percentile" class="n">${w.pct != null ? Math.floor(w.pct * 100) : ''}</td>
     <td data-l="Trend">${spark(w)}</td>
+    <td data-l="Following"><button type="button" class="mini" data-work="${esc(w.sid)}" aria-pressed="${!w.muted}" aria-label="${w.muted ? 'Follow' : 'Unfollow'}: ${esc(w.display_name)}">${w.muted ? 'Follow' : 'Unfollow'}</button></td>
   </tr>`).join('')}</tbody></table>
   <p class="hint">Percentile: where the paper ranks against papers from the same field and year (100 = most cited). New: citations since your last visit.</p>`;
+  for (const b of document.querySelectorAll('#tbl [data-work]')) b.addEventListener('click', () => toggleWork(b.dataset.work));
   for (const b of document.querySelectorAll('#tbl th button')) b.addEventListener('click', () => {
     const k = b.dataset.k; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'display_name' ? 1 : -1; } drawTable();
   });
@@ -377,7 +432,7 @@ let radarRun = null, radarError = '';
 
 // Recent papers drive the search; rising older papers are added because they are worth promoting now.
 function radarPapers() {
-  const P = current.enriched.filter(w => PAPER.has(w.type));
+  const P = current.active.filter(w => PAPER.has(w.type));
   const recent = P.filter(w => w.publication_year >= current.prof.since)
     .sort((a, b) => b.publication_year - a.publication_year || b.cited_by_count - a.cited_by_count).slice(0, 8);
   const rising = P.filter(w => !recent.includes(w) && w.rising).slice(0, 2);
